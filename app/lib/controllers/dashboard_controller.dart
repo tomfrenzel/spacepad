@@ -16,8 +16,17 @@ import 'package:spacepad/models/display_model.dart';
 import 'package:spacepad/models/display_settings_model.dart';
 import 'package:flutter/material.dart';
 import 'package:spacepad/components/custom_booking_modal.dart';
+import 'package:spacepad/services/led/room_led_driver.dart';
+import 'package:spacepad/services/room_led_service.dart';
 
-class DashboardController extends GetxController {
+class DashboardController extends GetxController with WidgetsBindingObserver {
+  DashboardController({RoomLedService? roomLedService})
+      : _roomLedService = roomLedService ?? RoomLedService.instance;
+
+  final RoomLedService _roomLedService;
+  bool _isForeground = true;
+  RoomLedState? _lastLedState;
+
   final RxBool loading = RxBool(true);
   final RxList<EventModel> events = RxList();
   final Rx<DateTime> time = Rx<DateTime>(DateTime.now());
@@ -68,6 +77,9 @@ class DashboardController extends GetxController {
   void onInit() async {
     super.onInit();
 
+    WidgetsBinding.instance.addObserver(this);
+    _isForeground = WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     updateTime();
     
     // Check if display ID is set, redirect to display page if not
@@ -83,6 +95,30 @@ class DashboardController extends GetxController {
     await fetchDisplayData();
 
     loading.value = false;
+    _syncRoomLed();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isForeground = state == AppLifecycleState.resumed;
+    _syncRoomLed(force: true);
+  }
+
+  void _syncRoomLed({bool force = false}) {
+    if (!_roomLedService.enabled) return;
+
+    final RoomLedState state;
+    if (_pollingStopped || !_isForeground || loading.value || isDataStale.value) {
+      state = RoomLedState.off;
+    } else if (isTransitioning || isCheckInActive) {
+      state = RoomLedState.attention;
+    } else {
+      state = isReserved ? RoomLedState.reserved : RoomLedState.available;
+    }
+
+    final turningOff = state == RoomLedState.off && _lastLedState != state;
+    _lastLedState = state;
+    unawaited(_roomLedService.setState(state, force: force || turningOff));
   }
 
   void initializeTimers() {
@@ -194,6 +230,7 @@ class DashboardController extends GetxController {
 
   void updateTime() {
     time.value = DateTime.now();
+    _syncRoomLed();
   }
 
   String get roomName {
@@ -340,6 +377,7 @@ class DashboardController extends GetxController {
   Future<bool> fetchDisplayData() async {
     try {
       DisplayDataModel displayData = await DisplayService.instance.getDisplayData(displayId.value);
+      if (_pollingStopped) return false;
 
       // Update global device, display, and settings
       if (AuthService.instance.currentDevice.value != null) {
@@ -381,6 +419,8 @@ class DashboardController extends GetxController {
       isServerUnreachable.value = !_isNoInternetError(e) && _isConnectivityError(e);
       _consecutiveFailures++;
       return false;
+    } finally {
+      _syncRoomLed();
     }
   }
 
@@ -388,6 +428,7 @@ class DashboardController extends GetxController {
     _pollingStopped = true;
     _clock?.cancel();
     _dataTimer?.cancel();
+    _syncRoomLed(force: true);
 
     Get.offAll(() => const DisplayPage());
   }
@@ -790,8 +831,10 @@ class DashboardController extends GetxController {
   }
 
   @override
-  void dispose() {
+  void onClose() {
     _pollingStopped = true;
+    WidgetsBinding.instance.removeObserver(this);
+    _syncRoomLed(force: true);
     _clock?.cancel();
     _dataTimer?.cancel();
     _bookingOptionsTimer?.cancel();
@@ -801,6 +844,6 @@ class DashboardController extends GetxController {
     _advertisementDismissTimer?.cancel();
     _extendOptionsTimer?.cancel();
 
-    super.dispose();
+    super.onClose();
   }
 }

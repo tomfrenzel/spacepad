@@ -25,6 +25,13 @@ A privacy-focused room display app that shows real-time room availability, synce
 - Time until next meeting
 - Next upcoming event preview
 
+### Hardware Status LEDs
+- Device-independent LED integration with pluggable drivers, disabled by default
+- Mirrors room status: green (available), red (reserved), amber (transitioning or check-in required)
+- Requests LED off during loading, stale data, backgrounding, room switching and logout
+- Qbic TD-1060 Slim on Android: authenticated local LED control, enabled at build time with `ROOM_LED_DRIVER=qbic`
+- See [LED setup](app/README.md#room-status-leds)
+
 ### Clock & Identity
 - Real-time digital clock
 - Room name displayed prominently. The corner also responds to a long press, so hidden admin

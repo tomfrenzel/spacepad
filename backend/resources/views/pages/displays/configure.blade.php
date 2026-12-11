@@ -94,6 +94,22 @@
             </form>
         </div>
 
+        <form action="{{ route('displays.qbic-led.update', $display) }}" method="POST" class="mb-6 border border-gray-200 rounded-lg p-6 bg-gray-50">
+            @csrf
+            @method('PUT')
+            <h3 class="text-base font-semibold text-gray-900 mb-4">Qbic status LEDs</h3>
+            <label for="qbic_led_password" class="block text-sm font-medium text-gray-700">Panel admin password</label>
+            <input type="password" id="qbic_led_password" name="password" autocomplete="new-password" maxlength="255"
+                   aria-describedby="qbic_password_help" class="mt-1 bg-white {{ $inputClass }}">
+            <p id="qbic_password_help" class="mt-1 text-xs text-gray-500">
+                {{ $display->getRawOriginal('qbic_led_password') === null ? 'Using the panel default.' : 'A custom password is set.' }}
+                Save a new password or leave the field blank and save to use the default. This does not change the password on the panel.
+            </p>
+            <div class="mt-6 flex justify-end border-t border-gray-100 pt-4">
+                <button type="submit" class="rounded-md bg-oxford px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-oxford-600">Save</button>
+            </div>
+        </form>
+
         {{-- Profile. Informational: linking and unlinking happen from the Displays tab, where you
              can act on several displays at once. This page is about configuring this one. --}}
         <div class="mb-6 border border-gray-200 rounded-lg p-6 bg-gray-50">

@@ -30,7 +30,10 @@ class Display extends Model
         'last_event_at',
     ];
 
+    protected $hidden = ['qbic_led_password'];
+
     protected $casts = [
+        'qbic_led_password' => 'encrypted',
         'last_sync_at' => 'datetime',
         'last_event_at' => 'datetime',
         'status' => DisplayStatus::class,

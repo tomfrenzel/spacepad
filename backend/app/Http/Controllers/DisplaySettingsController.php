@@ -39,6 +39,20 @@ class DisplaySettingsController extends Controller
         ]);
     }
 
+    public function updateQbicLedPassword(Request $request, Display $display): RedirectResponse
+    {
+        $this->authorize('update', $display);
+
+        abort_unless($this->hasProAccess($display), 403);
+
+        $validated = $request->validate(['password' => 'present|nullable|string|max:255']);
+        $display->qbic_led_password = $validated['password'];
+        $display->save();
+
+        return redirect()->route('displays.configure', $display)
+            ->with('success', 'Qbic LED password setting saved.');
+    }
+
     /**
      * Link (or unlink) the display to a profile so it inherits the profile's settings.
      */

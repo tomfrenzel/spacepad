@@ -115,6 +115,8 @@ Route::middleware(['auth', 'user.update-last-activity'])->group(function () {
     // Display configuration: one screen, saved per section
     Route::get('/displays/{display}/configure', [DisplaySettingsController::class, 'configure'])
         ->name('displays.configure');
+    Route::put('/displays/{display}/qbic-led', [DisplaySettingsController::class, 'updateQbicLedPassword'])
+        ->name('displays.qbic-led.update');
     Route::put('/displays/{display}/configure/{section}', [DisplaySettingsController::class, 'updateSection'])
         ->name('displays.section.update');
     Route::post('/displays/{display}/configure/{section}/reset', [DisplaySettingsController::class, 'resetSection'])

@@ -169,7 +169,7 @@ class DisplayController extends ApiController
         return $this->success(data: DisplayDataResource::make([
             'display' => $display,
             'events' => $events,
-        ]));
+        ]))->header('Cache-Control', 'private, no-store');
     }
 
     /**

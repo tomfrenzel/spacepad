@@ -15,6 +15,17 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+val localSigning = providers.gradleProperty("localSigning")
+    .map { it.toBooleanStrict() }
+    .getOrElse(false)
+
+fun signingProperty(name: String): String =
+    keystoreProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+        ?: error(
+            "Missing '$name' in android/key.properties. Configure release signing, " +
+                "or pass --android-project-arg=localSigning=true to Flutter for a locally signed test APK."
+        )
+
 android {
     namespace = "com.magweter.spacepad"
     compileSdk = flutter.compileSdkVersion
@@ -38,11 +49,13 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            keyAlias = keystoreProperties["keyAlias"] as String
-            keyPassword = keystoreProperties["keyPassword"] as String
-            storeFile = file(keystoreProperties["storeFile"] as String)
-            storePassword = keystoreProperties["storePassword"] as String
+        if (!localSigning) {
+            create("release") {
+                keyAlias = signingProperty("keyAlias")
+                keyPassword = signingProperty("keyPassword")
+                storeFile = file(signingProperty("storeFile"))
+                storePassword = signingProperty("storePassword")
+            }
         }
     }
 
@@ -50,13 +63,17 @@ android {
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName(if (localSigning) "debug" else "release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
         }
     }
+}
+
+if (localSigning) {
+    logger.warn("Local test signing enabled: this APK uses the Android debug key, not the release key.")
 }
 
 flutter {

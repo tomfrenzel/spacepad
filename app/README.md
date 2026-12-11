@@ -17,6 +17,21 @@ and open the room dashboard:
 fvm flutter build apk --dart-define=ROOM_LED_DRIVER=qbic
 ```
 
+The standard release build requires your release keystore configuration in
+`android/key.properties` (`keyAlias`, `keyPassword`, `storeFile` and
+`storePassword`). To build a local test APK without a release keystore, explicitly
+enable local signing:
+
+```sh
+fvm flutter build apk --dart-define=ROOM_LED_DRIVER=qbic --android-project-arg=localSigning=true
+```
+
+This still builds in release mode, but signs with this machine's Android debug
+key. Do not publish this APK. It cannot update an app signed with a different
+key; uninstalling the old app to install it removes the app's local settings.
+Keep the same local key to install subsequent test builds as updates.
+The APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
+
 The app signs in to the panel's local REST API at `http://localhost:8080` and
 sets the color of each LED the API reports. No in-app configuration, manual
 token entry or ADB port forwarding is needed.

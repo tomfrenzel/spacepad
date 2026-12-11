@@ -33,8 +33,8 @@ A privacy-focused room display app that shows real-time room availability, synce
 
 ### Clock & Identity
 - Real-time digital clock
-- Room name displayed prominently. The corner also responds to a long press, so hidden admin
-  actions stay reachable.
+- Room name displayed at the meeting title's size, with refresh and switch-room actions to its
+  right. The name also responds to a long press, so hidden admin actions stay reachable.
 - Custom logo support
 
 ### Booking

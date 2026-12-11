@@ -131,13 +131,80 @@ class _DashboardPageState extends State<DashboardPage> {
       onLongPressEnd: (_) { if (hideAdminActions) controller.cancelLongPressTimer(); },
       child: Text(
         controller.roomName,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: FontService.instance.getTextStyle(
           fontFamily: controller.currentFontFamily.value,
-          fontSize: _sp(context, 28),
+          fontSize: _sp(context, 50),
           fontWeight: FontWeight.w500,
           color: TWColors.white,
         ),
       ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context, DashboardController controller, bool isPhone,
+      {bool showTimelineToggle = false}) {
+    return Row(
+      children: [
+        Obx(() => Text(
+          formatTime(context, controller.time.value),
+          style: FontService.instance.getTextStyle(
+            fontFamily: controller.currentFontFamily.value,
+            fontSize: _sp(context, 28),
+            fontWeight: FontWeight.w500,
+            color: TWColors.white,
+          ),
+        )),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Obx(() {
+            final hide = controller.globalSettings.value?.hideAdminActions ?? false;
+            final show = !hide || controller.showAdminActionsTemporarily.value;
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (controller.isDataStale.value)
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: _buildStaleIndicator(context, isPhone, controller),
+                      ),
+                    ),
+                  ),
+                Flexible(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: _buildRoomName(context, controller, hide)),
+                      if (showTimelineToggle && show) ...[
+                        const SizedBox(width: 15),
+                        Opacity(
+                          opacity: 0.6,
+                          child: GestureDetector(
+                            onTap: () => setState(() => _timelineOpen = !_timelineOpen),
+                            child: Icon(
+                              _timelineOpen ? Icons.calendar_today : Icons.calendar_today_outlined,
+                              color: Colors.white,
+                              size: _sp(context, 24),
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (show) ...[
+                        const SizedBox(width: 15),
+                        AdminActions(controller: controller),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            );
+          }),
+        ),
+      ],
     );
   }
 
@@ -211,57 +278,8 @@ class _DashboardPageState extends State<DashboardPage> {
         final mainStack = Stack(
           children: [
             Align(
-              alignment: Alignment.topLeft,
-              child: Obx(() => Text(
-                formatTime(context, controller.time.value),
-                style: FontService.instance.getTextStyle(
-                  fontFamily: controller.currentFontFamily.value,
-                  fontSize: _sp(context, 28),
-                  fontWeight: FontWeight.w500,
-                  color: TWColors.white,
-                ),
-              )),
-            ),
-            Align(
               alignment: Alignment.topCenter,
-              child: Obx(() => controller.isDataStale.value
-                  ? _buildStaleIndicator(context, isPhone, controller)
-                  : const SizedBox.shrink()),
-            ),
-            Align(
-              alignment: Alignment.topRight,
-              child: Obx(() {
-                final hideAdminActions = controller.globalSettings.value?.hideAdminActions ?? false;
-                final showTemporarily = controller.showAdminActionsTemporarily.value;
-                final shouldShowAdminActions = !hideAdminActions || showTemporarily;
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    if (shouldShowAdminActions) AdminActions(
-                      controller: controller,
-                    ),
-                    if (shouldShowAdminActions) const SizedBox(width: 15),
-                    if (timelineEnabled && shouldShowAdminActions) ...[
-                      Opacity(
-                        opacity: 0.6,
-                        child: GestureDetector(
-                          onTap: () => setState(() => _timelineOpen = !_timelineOpen),
-                          child: Icon(
-                            _timelineOpen
-                                ? Icons.calendar_today
-                                : Icons.calendar_today_outlined,
-                            color: Colors.white,
-                            size: _sp(context, 24),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 15),
-                    ],
-                    _buildRoomName(context, controller, hideAdminActions),
-                  ],
-                );
-              }),
+              child: _buildHeader(context, controller, isPhone, showTimelineToggle: timelineEnabled),
             ),
 
             SpaceCol(
@@ -545,43 +563,7 @@ class _DashboardPageState extends State<DashboardPage> {
           final inlineChild = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header: clock left, stale indicator center, admin actions + room name right
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Obx(() => Text(
-                    formatTime(context, controller.time.value),
-                    style: FontService.instance.getTextStyle(
-                      fontFamily: controller.currentFontFamily.value,
-                      fontSize: _sp(context, 28),
-                      fontWeight: FontWeight.w500,
-                      color: TWColors.white,
-                    ),
-                  )),
-                  const Spacer(),
-                  Obx(() => controller.isDataStale.value
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: _buildStaleIndicator(context, isPhone, controller),
-                        )
-                      : const SizedBox.shrink()),
-                  const Spacer(),
-                  Obx(() {
-                    final hide = controller.globalSettings.value?.hideAdminActions ?? false;
-                    final showTemp = controller.showAdminActionsTemporarily.value;
-                    final show = !hide || showTemp;
-                    return Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        if (show) AdminActions(controller: controller),
-                        if (show) const SizedBox(width: 15),
-                        _buildRoomName(context, controller, hide),
-                      ],
-                    );
-                  }),
-                ],
-              ),
+              _buildHeader(context, controller, isPhone),
               SizedBox(height: gap),
               // Middle: portrait → content above, timeline below; landscape → side by side
               Expanded(
@@ -705,42 +687,7 @@ class _DashboardPageState extends State<DashboardPage> {
         // main content (header + status + bottom bar) in a Column.
         if (timelineMode == 'full_panel') {
 
-          final fullPanelHeaderRow = Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Obx(() => Text(
-                formatTime(context, controller.time.value),
-                style: FontService.instance.getTextStyle(
-                  fontFamily: controller.currentFontFamily.value,
-                  fontSize: _sp(context, 28),
-                  fontWeight: FontWeight.w500,
-                  color: TWColors.white,
-                ),
-              )),
-              const Spacer(),
-              Obx(() => controller.isDataStale.value
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: _buildStaleIndicator(context, isPhone, controller),
-                    )
-                  : const SizedBox.shrink()),
-              const Spacer(),
-              Obx(() {
-                final hide = controller.globalSettings.value?.hideAdminActions ?? false;
-                final showTemp = controller.showAdminActionsTemporarily.value;
-                final show = !hide || showTemp;
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    if (show) AdminActions(controller: controller),
-                    if (show) const SizedBox(width: 15),
-                    _buildRoomName(context, controller, hide),
-                  ],
-                );
-              }),
-            ],
-          );
+          final fullPanelHeaderRow = _buildHeader(context, controller, isPhone);
 
           final fullPanelContentWidget = SpaceCol(
             spaceBetween: _getContainerPadding(context, controller) * 1.75,

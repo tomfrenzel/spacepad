@@ -3,32 +3,45 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:spacepad/models/display_data_model.dart';
 import 'package:spacepad/services/led/room_led_driver.dart';
 
-/// Local REST API for the Qbic TD-1060 Slim.
-///
-/// Writes require an OAuth2 password-grant token for the panel's `admin`
-/// user. Every LED reported by `GET /v1/led` is set to the same color.
-class QbicLedDriver implements RoomLedDriver {
+class QbicLedDriver extends RoomLedDriver {
   QbicLedDriver({
-    required String password,
-    Uri? baseUri,
+    String password = defaultPassword,
     http.Client Function()? clientFactory,
     this.timeout = const Duration(seconds: 2),
   })  : _password = password,
-        _baseUri = baseUri ?? Uri.parse('http://localhost:8080'),
         _clientFactory = clientFactory ?? http.Client.new;
 
-  static const username = 'admin';
+  static const defaultPassword = '12345678';
+  static final _baseUri = Uri.parse('http://localhost:8080');
+  static final _model = RegExp(r'^(qbic)?td(1050|1060)(slim|pro)?$');
+
+  static bool supportsModel(String model) =>
+      _model.hasMatch(model.toLowerCase().replaceAll(RegExp(r'[\s_-]'), ''));
 
   final String _password;
-  final Uri _baseUri;
   final http.Client Function() _clientFactory;
   final Duration timeout;
 
   String? _authorization;
   String? _refreshToken;
   List<String>? _leds;
+
+  @override
+  String get name => 'qbic';
+
+  @override
+  QbicLedDriver forDisplay(DisplayDataModel data) {
+    final override = data.qbicLedPassword;
+    final password =
+        override == null || override.isEmpty ? defaultPassword : override;
+    if (password == _password) return this;
+
+    return QbicLedDriver(
+        password: password, clientFactory: _clientFactory, timeout: timeout);
+  }
 
   @override
   Future<void> setState(RoomLedState state) async {
@@ -48,11 +61,12 @@ class QbicLedDriver implements RoomLedDriver {
 
   Future<List<String>> _listLeds(http.Client client) async {
     final response = await _authorized(client, 'GET', ['v1', 'led']);
-    final results = (jsonDecode(response.body) as Map)['results'];
-    final leds = [
-      for (final name in results as List)
-        if (name is String && name.isNotEmpty) name
-    ];
+    final results = _readObject(response)['results'];
+    if (results is! List) {
+      throw const FormatException('Invalid Qbic LED list.');
+    }
+    final leds =
+        results.whereType<String>().where((name) => name.isNotEmpty).toList();
     if (leds.isEmpty) {
       throw HttpException('Qbic panel reports no LEDs.',
           uri: _uri(['v1', 'led']));
@@ -85,11 +99,8 @@ class QbicLedDriver implements RoomLedDriver {
           {'grant_type': 'refresh_token', 'refresh_token': refreshToken});
       if (_isSuccess(response)) return _readToken(response);
     }
-    final response = await _requestToken(client, {
-      'grant_type': 'password',
-      'username': username,
-      'password': _password
-    });
+    final response = await _requestToken(client,
+        {'grant_type': 'password', 'username': 'admin', 'password': _password});
     _ensureSuccess(response, ['v1', 'oauth2', 'token']);
     return _readToken(response);
   }
@@ -99,7 +110,7 @@ class QbicLedDriver implements RoomLedDriver {
       _send(client, 'POST', ['v1', 'oauth2', 'token'], jsonEncode(grant), null);
 
   String _readToken(http.Response response) {
-    final data = jsonDecode(response.body) as Map;
+    final data = _readObject(response);
     final accessToken = data['access_token'];
     if (accessToken is! String || accessToken.isEmpty) {
       throw HttpException('Qbic token response has no access token.',
@@ -123,22 +134,24 @@ class QbicLedDriver implements RoomLedDriver {
 
   Uri _uri(List<String> path) => _baseUri.replace(pathSegments: path);
 
+  static Map<String, dynamic> _readObject(http.Response response) {
+    try {
+      final data = jsonDecode(response.body);
+      if (data is Map<String, dynamic>) return data;
+    } on FormatException {
+      // The decoder includes the response body in its error, even for tokens.
+      throw const FormatException('Qbic API returned invalid JSON.');
+    }
+    throw const FormatException('Expected an object from the Qbic API.');
+  }
+
   static bool _isSuccess(http.Response response) =>
       response.statusCode >= 200 && response.statusCode < 300;
 
   void _ensureSuccess(http.Response response, List<String> path) {
     if (_isSuccess(response)) return;
-    String? detail;
-    try {
-      final data = jsonDecode(response.body);
-      if (data is Map && data['detail'] is String) detail = data['detail'];
-    } on FormatException {
-      // Non-JSON error body; the status code is enough.
-    }
-    // Never include request bodies here: token requests carry the password.
     throw HttpException(
-      'Qbic API returned HTTP ${response.statusCode}'
-      '${detail == null ? '' : ': $detail'}',
+      'Qbic API returned HTTP ${response.statusCode}',
       uri: _uri(path),
     );
   }

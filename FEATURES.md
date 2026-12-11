@@ -26,10 +26,9 @@ A privacy-focused room display app that shows real-time room availability, synce
 - Next upcoming event preview
 
 ### Hardware Status LEDs
-- Device-independent LED integration with pluggable drivers, disabled by default
 - Mirrors room status: green (available), red (reserved), amber (transitioning or check-in required)
-- Requests LED off during loading, stale data, backgrounding, room switching and logout
-- Qbic TD-1060 Slim on Android: authenticated local LED control, enabled at build time with `ROOM_LED_DRIVER=qbic`
+- Turns LEDs off when room data is stale, the app is backgrounded or the dashboard closes
+- Bundled Qbic driver for TD-1050/1060 Android panels, with automatic detection and an optional per-display admin password
 - See [LED setup](app/README.md#room-status-leds)
 
 ### Clock & Identity

@@ -8,7 +8,10 @@ import 'package:spacepad/models/event_status.dart';
 import 'package:spacepad/services/led/room_led_driver.dart';
 import 'package:spacepad/services/room_led_service.dart';
 
-class DashboardLedDriver implements RoomLedDriver {
+class DashboardLedDriver extends RoomLedDriver {
+  @override
+  String get name => 'recording';
+
   final states = <RoomLedState>[];
 
   @override

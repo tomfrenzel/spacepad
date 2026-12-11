@@ -1,3 +1,5 @@
+import 'package:spacepad/models/display_data_model.dart';
+
 enum RoomLedState {
   off(0, 0, 0),
   available(0, 255, 0),
@@ -11,7 +13,11 @@ enum RoomLedState {
   final int blue;
 }
 
-abstract interface class RoomLedDriver {
+abstract class RoomLedDriver {
+  String get name;
+
+  RoomLedDriver forDisplay(DisplayDataModel data) => this;
+
   /// Complete only when the device API accepts the write; throw on failure.
   Future<void> setState(RoomLedState state);
 }

@@ -33,9 +33,9 @@ class DisplayService {
     });
   }
 
-  Future<DisplayDataModel> getDisplayData(String displayId) async {
+  Future<DisplayDataModel> getDisplayData(String displayId, {String? ledDriver}) async {
     try {
-      return await _getDisplayDataNew(displayId);
+      return await _getDisplayDataNew(displayId, ledDriver);
     } catch (e) {
       if (_isRouteNotFoundError(e)) {
         return _getDisplayDataOld(displayId);
@@ -45,8 +45,10 @@ class DisplayService {
     }
   }
 
-  Future<DisplayDataModel> _getDisplayDataNew(String displayId) async {
-    Map body = await ApiService.get('displays/$displayId/data');
+  Future<DisplayDataModel> _getDisplayDataNew(String displayId, String? ledDriver) async {
+    final endpoint = Uri(path: 'displays/$displayId/data',
+        queryParameters: ledDriver == null ? null : {'led_driver': ledDriver});
+    Map body = await ApiService.get(endpoint.toString());
     Map<String, dynamic> data = Map<String, dynamic>.from(body['data']);
     return DisplayDataModel.fromJson(data);
   }

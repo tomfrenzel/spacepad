@@ -1,4 +1,7 @@
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:spacepad/models/display_data_model.dart';
 import 'package:spacepad/services/led/qbic_led_driver.dart';
 import 'package:spacepad/services/led/room_led_driver.dart';
 
@@ -7,9 +10,10 @@ class RoomLedService {
       : _driver = driver,
         _now = now ?? DateTime.now;
 
-  static final RoomLedService instance = _fromEnvironment();
+  static final RoomLedService instance = RoomLedService();
 
-  final RoomLedDriver? _driver;
+  RoomLedDriver? _driver;
+  bool _awaitingSettings = false;
   final DateTime Function() _now;
   Future<void> _queue = Future.value();
   RoomLedState? _applied;
@@ -17,37 +21,32 @@ class RoomLedService {
   int _revision = 0;
   bool _forcePending = false;
 
-  bool get enabled => _driver != null;
+  String? get driverName => _driver?.name;
+  bool get enabled => _driver != null && !_awaitingSettings;
 
-  static RoomLedService _fromEnvironment() => RoomLedService.forDriverName(
-      const String.fromEnvironment('ROOM_LED_DRIVER', defaultValue: 'none'));
-
-  /// Register new device drivers here under an explicit build-time name.
-  factory RoomLedService.forDriverName(String name) {
-    switch (name) {
-      case 'none':
-        debugPrint('Room LEDs disabled: no hardware driver selected.');
-        return RoomLedService();
-      case 'qbic':
-        if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-          debugPrint(
-              'Room LEDs unsupported: the Qbic driver requires Android.');
-          return RoomLedService();
-        }
-        debugPrint('Room LEDs: Qbic local REST driver enabled.');
-        return RoomLedService(
-          driver: QbicLedDriver(
-            password: const String.fromEnvironment(
-              'ROOM_LED_QBIC_PASSWORD',
-              // Panel's default admin password.
-              defaultValue: '12345678',
-            ),
-          ),
-        );
-      default:
-        throw ArgumentError.value(
-            name, 'ROOM_LED_DRIVER', 'Unknown LED driver');
+  Future<void> initialise() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final info = await DeviceInfoPlugin().androidInfo;
+      if (QbicLedDriver.supportsModel(info.model)) {
+        _driver = QbicLedDriver();
+        // Don't try the default password before receiving this panel's settings.
+        _awaitingSettings = true;
+      }
+    } on PlatformException catch (error) {
+      debugPrint('Cannot identify room LED hardware: $error');
+    } on MissingPluginException catch (error) {
+      debugPrint('Room LED hardware detection is unavailable: $error');
     }
+  }
+
+  void configure(DisplayDataModel data) {
+    final configured = _driver?.forDisplay(data);
+    _awaitingSettings = false;
+    if (identical(configured, _driver)) return;
+    _driver = configured;
+    _applied = null;
+    _retryAt = null;
   }
 
   /// Serialize writes and discard superseded requests. Only accepted writes
@@ -57,7 +56,7 @@ class RoomLedService {
     _forcePending = _forcePending || force;
     _queue = _queue.then((_) async {
       final driver = _driver;
-      if (driver == null || revision != _revision) return;
+      if (driver == null || !enabled || revision != _revision) return;
       final forceWrite = _forcePending;
       _forcePending = false;
       if (!forceWrite) {
@@ -66,11 +65,15 @@ class RoomLedService {
       }
       try {
         await driver.setState(state);
-        _applied = state;
-        _retryAt = null;
+        if (identical(driver, _driver)) {
+          _applied = state;
+          _retryAt = null;
+        }
       } on Exception catch (error, stackTrace) {
-        _applied = null;
-        _retryAt = _now().add(const Duration(seconds: 30));
+        if (identical(driver, _driver)) {
+          _applied = null;
+          _retryAt = _now().add(const Duration(seconds: 30));
+        }
         debugPrint('Room LED update failed: $error\n$stackTrace');
       }
     });

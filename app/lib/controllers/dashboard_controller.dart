@@ -6,7 +6,6 @@ import 'package:get/get.dart';
 import 'package:spacepad/components/toast.dart';
 import 'package:spacepad/exceptions/api_exception.dart';
 import 'package:spacepad/models/event_model.dart';
-import 'package:spacepad/models/display_data_model.dart';
 import 'package:spacepad/models/event_status.dart';
 import 'package:spacepad/services/display_service.dart';
 import 'package:spacepad/services/auth_service.dart';
@@ -376,8 +375,12 @@ class DashboardController extends GetxController with WidgetsBindingObserver {
 
   Future<bool> fetchDisplayData() async {
     try {
-      DisplayDataModel displayData = await DisplayService.instance.getDisplayData(displayId.value);
+      final displayData = await DisplayService.instance.getDisplayData(
+        displayId.value,
+        ledDriver: _roomLedService.driverName,
+      );
       if (_pollingStopped) return false;
+      _roomLedService.configure(displayData);
 
       // Update global device, display, and settings
       if (AuthService.instance.currentDevice.value != null) {

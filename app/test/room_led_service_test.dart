@@ -5,11 +5,15 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:spacepad/models/display_data_model.dart';
 import 'package:spacepad/services/led/qbic_led_driver.dart';
 import 'package:spacepad/services/led/room_led_driver.dart';
 import 'package:spacepad/services/room_led_service.dart';
 
-class RecordingLedDriver implements RoomLedDriver {
+class RecordingLedDriver extends RoomLedDriver {
+  @override
+  String get name => 'recording';
+
   final states = <RoomLedState>[];
   Completer<void>? pending;
   bool fail = false;
@@ -83,9 +87,56 @@ void main() {
     expect(driver.states, [RoomLedState.available, RoomLedState.off]);
   });
 
-  test('driver selection rejects unknown names', () {
-    expect(RoomLedService.forDriverName('none').enabled, isFalse);
-    expect(() => RoomLedService.forDriverName('unknown'), throwsArgumentError);
+  test(
+      'recognizes Qbic panel models without matching unrelated Android devices',
+      () {
+    for (final model in [
+      'TD-1050',
+      'TD-1050 Pro',
+      'TD-1060 Slim',
+      'Qbic TD1060Slim'
+    ]) {
+      expect(QbicLedDriver.supportsModel(model), isTrue, reason: model);
+    }
+    for (final model in ['Pixel 8', 'TD-1070', 'TD-10600', '']) {
+      expect(QbicLedDriver.supportsModel(model), isFalse, reason: model);
+    }
+  });
+
+  test(
+      'applies changed credentials on the next write, including a reset to default',
+      () async {
+    final passwords = <String>[];
+    var writes = 0;
+    final driver = QbicLedDriver(
+        clientFactory: () => MockClient((request) async {
+              expect(request.url.origin, 'http://localhost:8080');
+              switch (request.url.path) {
+                case '/v1/oauth2/token':
+                  passwords.add(jsonDecode(request.body)['password'] as String);
+                  return http.Response('{"access_token":"token"}', 200);
+                case '/v1/led':
+                  return http.Response('{"results":["front_led"]}', 200);
+                case '/v1/led/front_led':
+                  writes++;
+                  return http.Response('{}', 200);
+                default:
+                  fail('Unexpected Qbic request: ${request.url.path}');
+              }
+            }));
+    final service = RoomLedService(driver: driver);
+    for (final password in [null, 'custom', 'custom', '']) {
+      final data = DisplayDataModel.fromJson({
+        'display': {'id': 'room', 'name': 'Room'},
+        'events': [],
+        if (password != null) 'qbic_led_password': password,
+      });
+      expect(data.toJson(), isNot(contains('qbic_led_password')));
+      service.configure(data);
+      await service.setState(RoomLedState.available);
+    }
+    expect(passwords, ['12345678', 'custom', '12345678']);
+    expect(writes, 3);
   });
 
   group('QbicLedDriver', () {
@@ -188,7 +239,7 @@ void main() {
       await expectLater(
         driver.setState(RoomLedState.reserved),
         throwsA(isA<HttpException>()
-            .having((e) => e.message, 'message', contains('Invalid_client'))
+            .having((e) => e.message, 'message', contains('HTTP 400'))
             .having((e) => e.toString(), 'text', isNot(contains('wrong')))),
       );
     });
@@ -203,6 +254,18 @@ void main() {
       await expectLater(driver.setState(RoomLedState.available),
           throwsA(isA<TimeoutException>()));
       expect(client.closed, isTrue);
+    });
+
+    test('malformed token responses never include the response body in errors',
+        () async {
+      final driver = QbicLedDriver(
+        clientFactory: () => MockClient(
+            (_) async => http.Response('{"access_token":"sensitive"', 200)),
+      );
+      await expectLater(
+          driver.setState(RoomLedState.off),
+          throwsA(isA<FormatException>().having(
+              (e) => e.toString(), 'message', isNot(contains('sensitive')))));
     });
   });
 }

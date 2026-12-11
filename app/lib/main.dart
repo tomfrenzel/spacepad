@@ -11,7 +11,6 @@ import 'package:spacepad/services/auth_service.dart';
 import 'package:spacepad/translations/translations.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:timezone/data/latest.dart' as tz;
-import 'package:spacepad/services/led/room_led_driver.dart';
 import 'package:spacepad/services/room_led_service.dart';
 
 // Supported locales list
@@ -119,7 +118,7 @@ Widget _applyForcedSize(BuildContext context, Widget? child) {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await RoomLedService.instance.setState(RoomLedState.off, force: true);
+  await RoomLedService.instance.initialise();
 
   await dotenv.load(fileName: ".env");
 
